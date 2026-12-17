@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>加油站庫存盤點助手 PWA</title>
+  <meta name="description" content="專為 iPhone 手機單手盤點優化：從內部網站一鍵匯出 Excel，上傳至 PWA 切換倉庫/1島/2島與專屬數字鍵盤快速盤點，完成後直接透過 iPhone 分享匯出 A4 Excel。" />
+  <meta name="theme-color" content="#0071e3" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="盤點助手" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">📋</div>
+        <div class="brand-text">
+          <h1 class="brand-title">盤點助手</h1>
+          <div class="brand-sub" id="headerSubtitle">上傳 Excel 開始</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="btnWakeLock" class="icon-toggle-btn" title="開啟螢幕常亮（盤點不鎖屏）" aria-label="切換螢幕常亮">☀️</button>
+        <label id="btnUploadTop" class="btn btn-sm btn-soft-blue file-trigger-btn" title="上傳 Excel 開始盤點">
+          <span>📤</span><span>上傳<span class="btn-label-desktop"> Excel</span></span>
+          <input type="file" id="fileInputTop" class="native-file-overlay" aria-label="上傳 Excel 檔案" />
+        </label>
+        <button type="button" id="btnExportTop" class="btn btn-sm btn-excel" title="匯出或分享完整 A4 盤點表 Excel" disabled>
+          <span>📥</span><span>匯出<span class="btn-label-desktop"> Excel</span></span>
+        </button>
+      </div>
+    </div>
+    <div class="progress-strip" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main">
+    <!-- iPhone Safari Install Banner -->
+    <div id="iosInstallBanner" class="ios-banner" role="region" aria-label="iPhone 加入主畫面提示">
+      <div class="ios-banner-text">
+        <strong>📱 加入 iPhone 主畫面，變身全螢幕盤點 App</strong>
+        點 Safari 底部「分享 ⬆️」→ 選擇「加入主畫面」，離線也能流暢盤點。
+      </div>
+      <button type="button" id="btnDismissIosBanner" class="ios-banner-close" aria-label="關閉提示">✕</button>
+    </div>
+
+    <!-- TAB 1: 庫存盤點 -->
+    <section id="view-inventory" class="view-section active" aria-label="庫存盤點">
+      <!-- Empty Upload Hero -->
+      <div id="emptyState" class="upload-hero">
+        <div class="upload-hero-icon">📱</div>
+        <h2>上傳 Excel，iPhone 單手快速盤點</h2>
+        <p>電腦端在內部網站用書籤匯出 <code>.xlsx</code> 傳到 iPhone（LINE / 檔案），點下方上傳後就能切換「倉庫／1島／2島」用專屬大鍵盤連續盤點。</p>
+        <div class="upload-actions">
+          <label id="btnUploadHero" class="btn btn-lg btn-primary file-trigger-btn">
+            <span>📤 從 iPhone 檔案上傳 Excel</span>
+            <input type="file" id="fileInputHero" class="native-file-overlay" aria-label="從 iPhone 檔案上傳 Excel" />
+          </label>
+          <button type="button" id="btnLoadDemo" class="btn btn-lg btn-soft">✨ 載入範例資料體驗</button>
+        </div>
+        <div class="steps-hint">
+          <div class="step-mini">
+            <div class="step-mini-num">1</div>
+            <div class="step-mini-title">分區單手盤點</div>
+            <div class="step-mini-desc">可切換「倉庫 / 1島 / 2島」專注模式，走到哪區盤哪區，不用來回找欄位</div>
+          </div>
+          <div class="step-mini">
+            <div class="step-mini-num">2</div>
+            <div class="step-mini-title">專屬大數字鍵盤</div>
+            <div class="step-mini-desc">點數量直接跳出大鍵盤，支援 +6 / +12 整箱、補齊差額與「下一項 ➔」連盤</div>
+          </div>
+          <div class="step-mini">
+            <div class="step-mini-num">3</div>
+            <div class="step-mini-title">原生分享 Excel</div>
+            <div class="step-mini-desc">盤完按「匯出」直接呼叫 iPhone 分享選單，一鍵傳 LINE 或存到「檔案」</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loaded Inventory Workspace -->
+      <div id="inventoryWorkspace" style="display:none;">
+        <!-- Sticky iPhone Zone Switcher -->
+        <div class="zone-bar-wrap">
+          <div class="zone-segmented" role="tablist" aria-label="盤點區域模式">
+            <button type="button" class="zone-btn active" data-zone="all">全部三區</button>
+            <button type="button" class="zone-btn" data-zone="warehouse">🏭 倉庫</button>
+            <button type="button" class="zone-btn" data-zone="island1">⛽ 1島</button>
+            <button type="button" class="zone-btn" data-zone="island2">⛽ 2島</button>
+          </div>
+        </div>
+
+        <div class="summary-strip tabular">
+          <div class="metric-box">
+            <div class="metric-num is-blue" id="statCounted">0/0</div>
+            <div class="metric-label">已盤品項</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-num is-green" id="statMatched">0</div>
+            <div class="metric-label">帳實相符</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-num is-red" id="statDiff">0</div>
+            <div class="metric-label">有差異</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-num is-amber" id="statReplace">0</div>
+            <div class="metric-label">需換貨</div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input type="search" id="searchInput" class="search-input" placeholder="搜尋品項名稱..." autocomplete="off" />
+            <button type="button" id="btnClearSearch" class="search-clear" aria-label="清除搜尋">✕</button>
+          </div>
+          <div class="filter-row" role="tablist" aria-label="篩選品項">
+            <button type="button" class="chip active" data-filter="all">全部 (<span id="cntAll">0</span>)</button>
+            <button type="button" class="chip" data-filter="uncounted">未盤點 (<span id="cntUncounted">0</span>)</button>
+            <button type="button" class="chip" data-filter="diff">有差異 (<span id="cntDiff">0</span>)</button>
+            <button type="button" class="chip chip-warn" data-filter="replace">⚠️ 需換貨 (<span id="cntReplace">0</span>)</button>
+            <button type="button" class="chip" data-filter="matched">✓ 相符 (<span id="cntMatched">0</span>)</button>
+          </div>
+        </div>
+
+        <div id="itemList" class="item-list"></div>
+
+        <!-- Bottom Completion Email Bar -->
+        <div class="complete-email-bar" id="completeEmailBar">
+          <div class="complete-email-info">
+            <div>
+              <strong>📧 盤點完成・回報寄信</strong>
+              <div id="emailTargetDisplay" style="font-size:12px;margin-top:2px;">收件人：a64661@taisugar.com.tw</div>
+            </div>
+            <button type="button" id="btnExportBottom" class="btn btn-sm btn-soft">📥 僅匯出 Excel</button>
+          </div>
+          <button type="button" id="btnOpenEmailModal" class="btn btn-lg btn-primary" style="width:100%;">
+            📧 盤點完成，寄出盤點信件
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 每日應做與週/月檢 -->
+    <section id="view-daily" class="view-section" aria-label="每日應做">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">✅ 每日例行工作</h2>
+            <div class="card-sub">點擊打勾記錄完成狀態，匯出 Excel 時會寫入右側「每日應做」欄位</div>
+          </div>
+          <button type="button" id="btnToggleAllRoutine" class="btn btn-sm btn-soft-blue">全部完成</button>
+        </div>
+        <div id="routineList" class="routine-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📅 週檢與月檢日期紀錄</h2>
+            <div class="card-sub" id="monthlyHint">儲存後自動鎖定避免誤改（解鎖密碼：1155）</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btnSaveMonthly" class="btn btn-sm btn-primary">🔒 鎖定並儲存</button>
+            <button type="button" id="btnUnlockMonthly" class="btn btn-sm btn-soft-amber">🔓 解鎖</button>
+          </div>
+        </div>
+
+        <div class="weekly-grid" id="weeklyCards"></div>
+
+        <div class="weekly-grid" style="margin-top:12px;" id="singleMonthlyCards"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 滅火器檢查 -->
+    <section id="view-extinguisher" class="view-section" aria-label="滅火器檢查">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🧯 滅火器巡檢清單</h2>
+            <div class="card-sub" id="extSummarySub">共 15 支・點擊項目直接壓上今日檢查日期</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btnCheckAllExt" class="btn btn-sm btn-excel">✓ 全部壓今天日期</button>
+            <button type="button" id="btnClearAllExt" class="btn btn-sm btn-soft">清除勾選</button>
+          </div>
+        </div>
+        <div id="extListContainer" class="ext-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: 書籤工具與設定 -->
+    <section id="view-tools" class="view-section" aria-label="書籤工具與設定">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🔖 內部網站專用書籤小工具（免爬蟲・純離線匯出 Excel）</h2>
+            <div class="card-sub">將下方藍色按鈕拖曳至電腦瀏覽器的「書籤列」，到內部網站表格頁點一下即可直接下載 .xlsx</div>
+          </div>
+        </div>
+
+        <div class="bookmark-drag-box">
+          <div style="font-size:13px;color:var(--text-sub);margin-bottom:4px;">👇 電腦端：按住拖曳到書籤列 👇</div>
+          <a id="bookmarkletDragLink" href="javascript:void(0)" class="bookmark-drag-link" draggable="true">📊 匯出盤點 Excel</a>
+          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" id="btnCopyBookmarklet" class="btn btn-sm btn-soft-blue">📋 複製書籤程式碼</button>
+            <button type="button" id="btnTestBookmarklet" class="btn btn-sm btn-soft">🧪 模擬測試書籤畫面</button>
+          </div>
+        </div>
+
+        <details style="margin-top:8px;">
+          <summary style="font-size:13.5px;font-weight:600;color:var(--text-sub);cursor:pointer;">電腦新增書籤與傳到 iPhone 步驟</summary>
+          <ol style="font-size:13.5px;color:var(--text-sub);padding-left:20px;margin:8px 0;">
+            <li>點上方「複製書籤程式碼」，在內部網站電腦的書籤列按右鍵 →「新增網頁」，網址貼上程式碼。</li>
+            <li>打開內部網站庫存頁面點該書籤 → 按「匯出 Excel (.xlsx)」。</li>
+            <li>把下載的 <code>.xlsx</code> 用 LINE（傳到 Keep / 一人群組）或雲端傳給自己。</li>
+            <li>在 iPhone 點該檔案 → 分享 → <strong>「儲存到檔案」</strong>，再打開此 PWA 點「📤 上傳」選該檔案即可開盤！</li>
+          </ol>
+          <textarea id="bookmarkletCodeBox" class="code-preview" readonly></textarea>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📋 備用模式：直接貼上內部網站表格</h2>
+            <div class="card-sub">若電腦不方便裝書籤，可直接在內部網站 Ctrl+A / Ctrl+C 複製表格後貼在下方匯入</div>
+          </div>
+        </div>
+        <textarea id="pasteTableInput" class="field-textarea" rows="4" placeholder="在此貼上內部網站複製的表格文字（含「期末存貨」欄位）..."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+          <button type="button" id="btnImportPasted" class="btn btn-sm btn-primary">匯入貼上資料</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">⚙️ 盤點人員與資料管理</h2>
+            <div class="card-sub">設定預設盤點人員、螢幕常亮或重置本機資料</div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+          <label for="staffNameInput" style="font-weight:600;font-size:14.5px;">👨‍💼 盤點人員</label>
+          <input type="text" id="staffNameInput" class="field-input" style="max-width:200px;" placeholder="輸入姓名" />
+          <button type="button" id="btnSaveStaff" class="btn btn-sm btn-soft-blue">儲存姓名</button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+          <label for="emailToInput" style="font-weight:600;font-size:14.5px;">📧 寄信收件人</label>
+          <input type="email" id="emailToInput" class="field-input" style="max-width:260px;" placeholder="a64661@taisugar.com.tw" />
+          <button type="button" id="btnSaveEmailTo" class="btn btn-sm btn-soft-blue">儲存信箱</button>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btnOpenEmailFromTools" class="btn btn-sm btn-excel">📧 盤點完成寄信</button>
+          <button type="button" id="btnInstallPwa" class="btn btn-sm btn-primary" style="display:none;">📲 安裝到手機主畫面</button>
+          <button type="button" id="btnClearCounts" class="btn btn-sm btn-soft-amber">清除目前實盤數字</button>
+          <button type="button" id="btnResetAll" class="btn btn-sm btn-soft-red">清空全部匯入資料</button>
+        </div>
+        <p style="font-size:12.5px;color:var(--text-sub);margin:12px 0 0;">
+          📱 <strong>iPhone 安裝成獨立 App：</strong> 請用 <strong>Safari</strong> 開啟網址 → 點底部中央「分享 ⬆️」→ 往下滑點「<strong>加入主畫面</strong>」，之後就會像原生 App 一樣全螢幕運行且支援離線盤點。
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Tab Bar -->
+  <nav class="tabbar" aria-label="主導覽列">
+    <div class="tabbar-inner">
+      <button type="button" class="tab-btn active" data-tab="inventory" id="tabBtnInventory">
+        <span class="tab-ico" aria-hidden="true">📦</span>
+        <span>庫存盤點</span>
+        <span class="tab-badge" id="badgeInventory">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="daily" id="tabBtnDaily">
+        <span class="tab-ico" aria-hidden="true">✅</span>
+        <span>每日應做</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="extinguisher" id="tabBtnExt">
+        <span class="tab-ico" aria-hidden="true">🧯</span>
+        <span>滅火器</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="tools" id="tabBtnTools">
+        <span class="tab-ico" aria-hidden="true">🔖</span>
+        <span>書籤工具</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- iPhone Custom Touch Numpad Bottom Sheet -->
+  <div id="numpadModal" class="numpad-backdrop" role="dialog" aria-modal="true" aria-labelledby="numpadItemName">
+    <div class="numpad-sheet">
+      <div class="numpad-header">
+        <div>
+          <div id="numpadItemName" class="numpad-item-name"></div>
+          <div id="numpadMeta" class="numpad-meta tabular"></div>
+        </div>
+        <button type="button" id="btnNumpadClose" class="numpad-close" aria-label="關閉鍵盤">✕</button>
+      </div>
+
+      <div class="numpad-zone-tabs">
+        <button type="button" class="numpad-zone-tab" data-np-field="warehouse">
+          <span>🏭 倉庫</span>
+          <strong class="tabular" id="npValWarehouse">-</strong>
+        </button>
+        <button type="button" class="numpad-zone-tab" data-np-field="island1">
+          <span>⛽ 1島</span>
+          <strong class="tabular" id="npValIsland1">-</strong>
+        </button>
+        <button type="button" class="numpad-zone-tab" data-np-field="island2">
+          <span>⛽ 2島</span>
+          <strong class="tabular" id="npValIsland2">-</strong>
+        </button>
+      </div>
+
+      <div class="numpad-screen">
+        <div>
+          <div id="npActiveLabel" class="numpad-screen-left">輸入：實地(倉庫)</div>
+          <div id="npLiveDiff" class="tabular" style="font-size:12px;font-weight:700;margin-top:2px;"></div>
+        </div>
+        <div id="npDisplay" class="numpad-screen-val tabular">0</div>
+      </div>
+
+      <div class="numpad-quick-row">
+        <button type="button" class="numpad-quick-btn" data-np-add="1">＋1</button>
+        <button type="button" class="numpad-quick-btn" data-np-add="6">＋6</button>
+        <button type="button" class="numpad-quick-btn" data-np-add="12">＋12箱</button>
+        <button type="button" class="numpad-quick-btn is-fill" id="btnNpFillRemain">補齊差額</button>
+      </div>
+
+      <div class="numpad-keys tabular">
+        <button type="button" class="nk-btn" data-np-key="7">7</button>
+        <button type="button" class="nk-btn" data-np-key="8">8</button>
+        <button type="button" class="nk-btn" data-np-key="9">9</button>
+        <button type="button" class="nk-btn" data-np-key="4">4</button>
+        <button type="button" class="nk-btn" data-np-key="5">5</button>
+        <button type="button" class="nk-btn" data-np-key="6">6</button>
+        <button type="button" class="nk-btn" data-np-key="1">1</button>
+        <button type="button" class="nk-btn" data-np-key="2">2</button>
+        <button type="button" class="nk-btn" data-np-key="3">3</button>
+        <button type="button" class="nk-btn nk-sub" data-np-key="clear">清空</button>
+        <button type="button" class="nk-btn" data-np-key="0">0</button>
+        <button type="button" class="nk-btn nk-sub" data-np-key="back">⌫</button>
+      </div>
+
+      <div class="numpad-footer">
+        <button type="button" id="btnNpDone" class="btn btn-lg btn-soft">✓ 完成</button>
+        <button type="button" id="btnNpNext" class="btn btn-lg btn-primary">確認並跳下一項 ➔</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Email Send Modal -->
+  <div id="emailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="emailModalTitle">
+    <div class="modal-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 class="modal-title" id="emailModalTitle" style="margin:0;">📧 盤點完成寄出信件</h3>
+        <button type="button" id="btnEmailClose" class="numpad-close" aria-label="關閉視窗">✕</button>
+      </div>
+
+      <div style="display:grid;gap:10px;">
+        <div>
+          <label class="slot-label" for="modalEmailTo">收件人信箱</label>
+          <input type="email" id="modalEmailTo" class="field-input" value="a64661@taisugar.com.tw" />
+        </div>
+        <div>
+          <label class="slot-label" for="modalEmailSubject">信件主旨</label>
+          <input type="text" id="modalEmailSubject" class="field-input" />
+        </div>
+        <div>
+          <label class="slot-label" for="modalEmailBody">信件內容預覽（可自由編輯）</label>
+          <textarea id="modalEmailBody" class="email-preview-box"></textarea>
+        </div>
+      </div>
+
+      <div class="email-action-stack">
+        <button type="button" id="btnEmailShareWithXlsx" class="btn btn-lg btn-excel">
+          📎 附加 Excel 檔寄信（iPhone 選郵件／自動複製收件人）
+        </button>
+        <button type="button" id="btnEmailOpenMailto" class="btn btn-lg btn-primary">
+          ✉️ 直接開啟郵件 App（自動帶入收件人與完整報表）
+        </button>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="btnEmailDownloadXlsx" class="btn btn-sm btn-soft">📥 下載 Excel 附檔</button>
+          <button type="button" id="btnEmailCopyBody" class="btn btn-sm btn-soft-blue">📋 複製信件內文</button>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--text-sub);margin-top:10px;line-height:1.45;">
+        💡 <strong>iPhone 推薦用法：</strong> 點綠色「附加 Excel 檔寄信」會自動複製收件人 <code>a64661@taisugar.com.tw</code> 並開啟分享選單，點「郵件」貼上收件人即可帶 Excel 檔寄出；或點藍色按鈕直接帶入收件人與完整文字報表寄出。
+      </div>
+    </div>
+  </div>
+
+  <!-- Expiry Edit Modal -->
+  <div id="expiryModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expModalTitle">
+    <div class="modal-sheet">
+      <h3 class="modal-title" id="expModalTitle">⏱️ 設定品項效期</h3>
+      <div id="expModalItemName" style="font-weight:700;font-size:15.5px;margin-bottom:14px;color:var(--blue);"></div>
+      <div style="display:grid;gap:12px;">
+        <div>
+          <label class="slot-label" for="modalExpDate">有效期限 (年/月)</label>
+          <select id="modalExpDate" class="field-select"></select>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label class="slot-label" for="modalDurY">總保存期（年）</label>
+            <select id="modalDurY" class="field-select"></select>
+          </div>
+          <div>
+            <label class="slot-label" for="modalDurM">總保存期（月）</label>
+            <select id="modalDurM" class="field-select"></select>
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-sub);">
+          剩餘效期小於等於「總保存期 ÷ 6」時，將自動標記紅字 <strong>(需換貨)</strong>。
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnModalExpClear" class="btn btn-sm btn-soft-red" style="margin-right:auto;">清除效期</button>
+        <button type="button" id="btnModalExpCancel" class="btn btn-sm btn-soft">取消</button>
+        <button type="button" id="btnModalExpSave" class="btn btn-sm btn-primary">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./xlsx-engine.js"></script>
+  <script src="./bookmarklet.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

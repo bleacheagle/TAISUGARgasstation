@@ -1,0 +1,25 @@
+{
+  "name": "加油站庫存盤點助手",
+  "short_name": "盤點助手",
+  "description": "從內部網站一鍵匯出 Excel，並在手機 PWA 上離線完成庫存盤點、每日應做與滅火器檢查。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0071e3",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
